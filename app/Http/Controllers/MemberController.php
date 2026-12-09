@@ -2,8 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\MemberResource;
 use App\Models\Member;
-use App\Http\Requests\StoreMemberRequest;
 use Illuminate\Http\Request;
 
 class MemberController extends Controller
@@ -12,13 +12,12 @@ class MemberController extends Controller
     {
         $search = $request->query('search');
 
-        $members = Member::when($search, function ($query, $search) {
+        $members = Member::when($search, function ($query) use ($search) {
             return $query->where('nama', 'like', "%{$search}%")
-                         ->orWhere('nim', 'like', "%{$search}%")
-                         ->orWhere('email', 'like', "%{$search}%");
-        })->latest()->paginate(10)->withQueryString();
+                ->orWhere('nim', 'like', "%{$search}%");
+        })->paginate(10);
 
-        return view('members.index', compact('members', 'search'));
+        return view('members.index', compact('members'));
     }
 
     public function create()
@@ -26,36 +25,62 @@ class MemberController extends Controller
         return view('members.create');
     }
 
-    public function store(StoreMemberRequest $request)
+    public function store(Request $request)
     {
-        Member::create($request->validated());
-        return redirect()->route('members.index')->with('success', 'Anggota berhasil ditambahkan!');
+        $validated = $request->validate([
+            'nama' => 'required|string|max:150',
+            'nim' => 'required|string|max:30|unique:members,nim',
+            'email' => 'nullable|email|max:150',
+            'nomor_telepon' => 'nullable|string|max:20',
+            'alamat' => 'nullable|string',
+            'status' => 'nullable|string|max:30',
+        ]);
+
+        Member::create($validated);
+
+        return redirect()->route('members.index')
+            ->with('success', 'Anggota berhasil ditambahkan.');
     }
 
-    public function edit(Member $member)
+    public function show(string $id)
     {
+        $member = Member::findOrFail($id);
+
+        return new MemberResource($member);
+    }
+
+    public function edit(string $id)
+    {
+        $member = Member::findOrFail($id);
+
         return view('members.edit', compact('member'));
     }
 
-    public function update(Request $request, Member $member)
+    public function update(Request $request, string $id)
     {
-        $request->validate([
-            'nama'          => 'required|string|max:255',
-            'nim'           => 'required|string|unique:members,nim,' . $member->id,
-            'email'         => 'required|email|unique:members,email,' . $member->id,
-            'nomor_telepon' => 'required|string|max:20',
-            'alamat'        => 'required|string',
-            'status'        => 'required|in:Aktif,Non-Aktif',
+        $member = Member::findOrFail($id);
+
+        $validated = $request->validate([
+            'nama' => 'required|string|max:150',
+            'nim' => 'required|string|max:30|unique:members,nim,'.$member->id,
+            'email' => 'nullable|email|max:150',
+            'nomor_telepon' => 'nullable|string|max:20',
+            'alamat' => 'nullable|string',
+            'status' => 'nullable|string|max:30',
         ]);
 
-        $member->update($request->all());
+        $member->update($validated);
 
-        return redirect()->route('members.index')->with('success', 'Data anggota berhasil diperbarui!');
+        return redirect()->route('members.index')
+            ->with('success', 'Data anggota berhasil diperbarui.');
     }
 
-    public function destroy(Member $member)
+    public function destroy(string $id)
     {
+        $member = Member::findOrFail($id);
         $member->delete();
-        return redirect()->route('members.index')->with('success', 'Anggota berhasil dihapus!');
+
+        return redirect()->route('members.index')
+            ->with('success', 'Anggota berhasil dihapus.');
     }
 }
